@@ -154,6 +154,7 @@ kbd {
   display: grid;
   place-items: center;
   overflow: hidden;
+  direction: ltr;
 }
 
 .frame__poster,
