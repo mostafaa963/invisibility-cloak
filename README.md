@@ -23,3 +23,21 @@ in the same order as `main.py` and answers with the processed frame.
   TypeScript and `web/src/engine/model.ts` runs PP-HumanSeg through onnxruntime-web.
 - **Server build:** `server/` (FastAPI + WebSocket) with the same `parts/` modules imported
   as they are. Useful when the device is weak and the model should run on a machine instead.
+
+## Team
+
+Ten students, one part each, in the order the pipeline runs. The names are exactly as they are
+written in `docs/ONE_PAGE_PLAN.md` and in the owner line at the top of each `parts/` file.
+
+| Step | Part | Name | Name (Arabic) | File |
+|---|---|---|---|---|
+| 1 | Background | Nada Hamdy Hantash Saad | ندا حمدي هنطش سعد | `parts/part01_background_nada_hamdy.py` |
+| 2 | Any colour | Abdelrahman Mostafa Ibrahim Abdelmoez | عبد الرحمن مصطفى ابراهيم عبد المعز | `parts/part02_any_colour_abdelrahman_mostafa.py` |
+| 3 | Cloak finder | Mostafa Rabea Shaaban Ahmed | مصطفى ربيع شعبان احمد | `parts/part03_cloak_finder_mostafa_rabea.py` |
+| 4 | Mask cleaner | Esraa Ramadan Abdelhamid Mohamed | اسراء رمضان عبدالحميد محمد | `parts/part04_mask_cleaner_esraa_ramadan.py` |
+| 5 | Clone maker | Ahmed Ramadan Eid Abdelgawad | احمد رمضان عيد عبدالجواد | `parts/part05_clone_maker_ahmed_ramadan.py` |
+| 6 | Fading clones | Marwa Abdelkader Hassan Abdelhamid | مروة عبدالقادر حسن عبدالحميد | `parts/part06_fading_clones_marwa_abdelkader.py` |
+| 7 | Report & risks | Marwan Mohamed Badry Sayed | مروان محمد بدري سيد | `parts/part07_report_risks_marwan_mohamed.py`, `docs/` |
+| 8 | Trick recorder | Mostafa Ahmed Khalaf Soliman | مصطفى أحمد خلف سليمان | `parts/part08_trick_recorder_mostafa_khalaf.py` |
+| 9 | Screen & modes (integrator) | Nourhan Mostafa Hassan Ali | نورهان مصطفى حسن علي | `parts/part09_screen_modes_nourhan_mostafa.py`, `main.py` |
+| 10 | Test lead | Menna Mohamed Abdelmoez Rashad | منة محمد عبد المعز رشاد | `parts/part10_test_lead_menna_mohamed.py`, `testing/` |
