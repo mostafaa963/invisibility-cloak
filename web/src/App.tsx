@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const MODES = ['CLOAK', 'CLONES', 'FADING CLONES', 'CLOAK + CLONES'];
-const WIDTH = 640;
-const HEIGHT = 480;
+const SIZES = [
+  { label: '640×480', width: 640, height: 480 },
+  { label: '480×360', width: 480, height: 360 },
+];
 const QUALITY = 0.7;
+
+// the frame loop reads this every iteration; the picker writes it
+let frameSize = { width: 640, height: 480 };
 
 type Status = 'idle' | 'starting' | 'live' | 'error';
 
@@ -40,6 +45,7 @@ function useStream() {
   const [fps, setFps] = useState(0);
   const [rtt, setRtt] = useState(0);
   const [colour, setColour] = useState<number[] | null>(null);
+  const [sizeIndex, setSizeIndex] = useState(0);
 
   const sendJson = useCallback((payload: unknown) => {
     const socket = socketRef.current;
@@ -60,7 +66,8 @@ function useStream() {
     let windowStart = performance.now();
 
     while (runningRef.current && socket.readyState === WebSocket.OPEN) {
-      ctx.drawImage(video, 0, 0, WIDTH, HEIGHT);
+      const { width, height } = frameSize;
+      ctx.drawImage(video, 0, 0, width, height);
       const blob = await new Promise<Blob | null>((resolve) => capture.toBlob(resolve, 'image/jpeg', QUALITY));
       if (blob === null) break;
 
@@ -115,7 +122,7 @@ function useStream() {
     setMessage('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: WIDTH }, height: { ideal: HEIGHT }, facingMode: 'user' },
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
         audio: false,
       });
       streamRef.current = stream;
@@ -174,6 +181,8 @@ function useStream() {
   useEffect(() => () => stop(), [stop]);
 
   return {
+    sizeIndex,
+    setSizeIndex,
     videoRef,
     canvasRef,
     captureRef,
@@ -197,8 +206,9 @@ export default function App() {
   function pickColour(event: React.MouseEvent<HTMLCanvasElement>) {
     const canvas = event.currentTarget;
     const box = canvas.getBoundingClientRect();
-    const x = Math.round(((event.clientX - box.left) / box.width) * WIDTH);
-    const y = Math.round(((event.clientY - box.top) / box.height) * HEIGHT);
+    const size = SIZES[stream.sizeIndex] ?? SIZES[0];
+    const x = Math.round(((event.clientX - box.left) / box.width) * size.width);
+    const y = Math.round(((event.clientY - box.top) / box.height) * size.height);
     stream.sendJson({ type: 'colour', x, y });
   }
 
@@ -226,8 +236,19 @@ export default function App() {
       <main className="stage">
         <div className="viewport">
           <video ref={stream.videoRef} playsInline muted className="viewport__video" />
-          <canvas ref={stream.canvasRef} width={WIDTH} height={HEIGHT} className="viewport__canvas" onClick={pickColour} />
-          <canvas ref={stream.captureRef} width={WIDTH} height={HEIGHT} className="viewport__capture" />
+          <canvas
+            ref={stream.canvasRef}
+            width={SIZES[stream.sizeIndex]?.width ?? 640}
+            height={SIZES[stream.sizeIndex]?.height ?? 480}
+            className="viewport__canvas"
+            onClick={pickColour}
+          />
+          <canvas
+            ref={stream.captureRef}
+            width={SIZES[stream.sizeIndex]?.width ?? 640}
+            height={SIZES[stream.sizeIndex]?.height ?? 480}
+            className="viewport__capture"
+          />
           {!live && (
             <div className="veil">
               <p className="veil__title">الكاميرا لسه مقفولة</p>
@@ -304,6 +325,27 @@ export default function App() {
             <h2 className="block__title">
               أدوات <span className="block__en">Controls</span>
             </h2>
+            <div className="sizes">
+              <span className="sizes__label">المقاس</span>
+              {SIZES.map((size, index) => (
+                <button
+                  key={size.label}
+                  type="button"
+                  className={`size${stream.sizeIndex === index ? ' size--on' : ''}`}
+                  onClick={() => {
+                    stream.setSizeIndex(index);
+                    frameSize = size;
+                    const capture = stream.captureRef.current;
+                    if (capture !== null) {
+                      capture.width = size.width;
+                      capture.height = size.height;
+                    }
+                  }}
+                >
+                  {size.label}
+                </button>
+              ))}
+            </div>
             <div className="tools">
               <button type="button" className="btn" onClick={() => stream.sendJson({ type: 'clear' })} disabled={!live}>
                 مسح الكلونات
