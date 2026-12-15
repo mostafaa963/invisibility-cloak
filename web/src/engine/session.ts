@@ -47,6 +47,14 @@ interface Clone {
   time: number;
 }
 
+let frameAvg: number | null = null;
+
+/** Rolling frame cost: one slow frame (the model every third frame) must not read as the norm. */
+function smoothFrame(ms: number): number {
+  frameAvg = frameAvg === null ? ms : frameAvg * 0.82 + ms * 0.18;
+  return frameAvg;
+}
+
 export class BrowserSession {
   private background: Uint8ClampedArray | null = null;
   private backgroundRun: Uint8ClampedArray[] = [];
@@ -180,7 +188,7 @@ export class BrowserSession {
           backgroundProgress: this.backgroundCapturing ? this.backgroundRun.length / BACKGROUND_FRAMES : 0,
           cloakPercent,
           clones: this.clones.length,
-          frameMs: performance.now() - started,
+          frameMs: smoothFrame(performance.now() - started),
           maskMs,
           modelMs: 0,
           bbox,
@@ -197,7 +205,7 @@ export class BrowserSession {
           backgroundProgress: 0,
           cloakPercent,
           clones: 0,
-          frameMs: performance.now() - started,
+          frameMs: smoothFrame(performance.now() - started),
           maskMs,
           modelMs: 0,
           bbox,
@@ -247,7 +255,7 @@ export class BrowserSession {
         backgroundProgress: 1,
         cloakPercent,
         clones,
-        frameMs: performance.now() - started,
+        frameMs: smoothFrame(performance.now() - started),
         maskMs,
         modelMs,
         bbox,
