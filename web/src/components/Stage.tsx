@@ -13,6 +13,7 @@ interface StageProps {
   modelLoading: boolean;
   modelPercent: number;
   onStart: () => void;
+  onFile: (file: File) => void;
   onPick: (x: number, y: number) => void;
 }
 
@@ -21,6 +22,7 @@ const BACKGROUND_FRAMES = 30;
 export function Stage(props: StageProps) {
   const { status, error, backgroundCapturing, backgroundReady } = props;
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const [fit, setFit] = useState<{ w: number; h: number } | null>(null);
 
   // The frame is drawn at the camera's aspect ratio and letterboxed inside the
@@ -88,14 +90,41 @@ export function Stage(props: StageProps) {
             </>
           ) : (
             <>
-              <p className="veil__title">كل حاجة بتشتغل جوه المتصفح</p>
+              <p className="veil__title">اللي لابس اللون اللي تختاره بيختفي من الصورة</p>
               <p className="veil__text">
-                الكاميرا بتفتح محليًا، والمعالجة كلها على جهازك — مفيش فريم بيتبعت لأي سيرفر. الموديل
-                (PP-HumanSeg) بيتحمّل مرة واحدة بس.
+                البرنامج بياخد لون القماشة اللي بتحدده، ويحط مكانها صورة الخلفية اللي سجّلتها — فبيبان
+                كأن اللي لابسها مش موجود. كل الحساب جوه المتصفح، مفيش فريم بيتبعت لأي سيرفر.
               </p>
-              <button type="button" className="btn btn--go" onClick={props.onStart}>
-                تشغيل الكاميرا
-              </button>
+              <ol className="veil__steps">
+                <li>
+                  <span>1</span> التقاط الخلفية: اضغط «التقاط الخلفية» واخرج من الكادر ٣ ثواني.
+                </li>
+                <li>
+                  <span>2</span> اختيار اللون: ارفع القماشة واضغط عليها في الصورة.
+                </li>
+                <li>
+                  <span>3</span> شوف نفسك شفاف: القماشة بتختفي واللي وراها بيبان.
+                </li>
+              </ol>
+              <div className="veil__actions">
+                <button type="button" className="btn btn--go" onClick={props.onStart}>
+                  تشغيل الكاميرا
+                </button>
+                <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+                  شغّل من فيديو
+                </button>
+              </div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="video/*"
+                className="visually-hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file !== undefined) props.onFile(file);
+                  event.target.value = '';
+                }}
+              />
             </>
           )}
         </div>

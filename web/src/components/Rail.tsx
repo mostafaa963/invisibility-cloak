@@ -1,8 +1,9 @@
+import { useRef } from 'react';
 import { MODES, type Mode } from '../engine/session';
 import type { FrameStats } from '../engine/session';
 import { SIZES } from '../hooks/useEngine';
 import type { Hsv } from '../engine/pipeline';
-import type { Status } from '../hooks/useEngine';
+import type { SourceInfo, Status } from '../hooks/useEngine';
 import { IconCamera, IconDroplet, IconLayers, IconSliders, IconSquare } from './icons';
 
 interface RailProps {
@@ -13,7 +14,10 @@ interface RailProps {
   fps: number;
   sizeIndex: number;
   backgroundReady: boolean;
+  source: SourceInfo | null;
   onBackground: () => void;
+  onFile: (file: File) => void;
+  onDemo: () => void;
   onMode: (mode: Mode) => void;
   onSize: (index: number) => void;
   onClear: () => void;
@@ -30,9 +34,44 @@ const SHORTCUTS: Record<Mode, string> = {
 export function Rail(props: RailProps) {
   const { status, stats, colour } = props;
   const live = status === 'live';
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   return (
     <aside className="rail" aria-label="لوحة التحكم">
+      <section className="block">
+        <h2 className="block__title">
+          <IconCamera size={16} />
+          المصدر
+          <span className="block__en">source</span>
+        </h2>
+        <div className="tools">
+          <button type="button" className="btn" disabled={live} onClick={() => fileRef.current?.click()}>
+            شغّل من فيديو
+          </button>
+          <button type="button" className="btn" disabled={live} onClick={props.onDemo}>
+            جرّب الديمو
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="video/*"
+          className="visually-hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file !== undefined) props.onFile(file);
+            event.target.value = '';
+          }}
+        />
+        <p className="hint">
+          {props.source === null
+            ? 'كاميرا الجهاز أو ملف فيديو من جهازك — الاتنين بيمشّوا في نفس الخطوات'
+            : props.source.kind === 'file'
+              ? `شغال من الفيديو: ${props.source.label} · بيلف لوحده`
+              : 'شغال من كاميرا الجهاز'}
+        </p>
+      </section>
+
       <section className="block">
         <h2 className="block__title">
           <IconCamera size={16} />

@@ -87,6 +87,7 @@ export default function App() {
             engine.model.total === 0 ? 0 : Math.round((engine.model.loaded / engine.model.total) * 100)
           }
           onStart={() => void engine.start()}
+          onFile={(file) => void engine.startFromFile(file)}
           onPick={engine.pickAt}
         />
 
@@ -98,7 +99,10 @@ export default function App() {
           fps={engine.fps}
           sizeIndex={engine.sizeIndex}
           backgroundReady={backgroundReady}
+          source={engine.source}
           onBackground={engine.captureBackground}
+          onFile={(file) => void engine.startFromFile(file)}
+          onDemo={() => void engine.startDemo()}
           onMode={engine.setMode}
           onSize={engine.setSizeIndex}
           onClear={engine.clearClones}
