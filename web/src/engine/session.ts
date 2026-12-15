@@ -12,7 +12,6 @@ import {
   fadeWeight,
   hsvRanges,
   maskFromRanges,
-  MASK_SCALE,
   pickColour,
   softAlpha,
   temporalAverage,
@@ -24,9 +23,12 @@ export type Mode = (typeof MODES)[number];
 
 const BACKGROUND_FRAMES = 30;
 const CLONE_INTERVAL = 2.5;
+const MASK_SCALE = 3; // mask maths on a third of the frame
+const MODEL_EVERY = 3; // PP-HumanSeg every third frame, reused in between
 const MAX_CLONES = 5;
 
 export interface FrameStats {
+  /** kept as a plain array so the caller can wrap it in ImageData without copying */
   mode: Mode;
   backgroundReady: boolean;
   backgroundProgress: number;
@@ -52,18 +54,26 @@ export class BrowserSession {
   private clones: Clone[] = [];
   private lastCloneAt = 0;
   private segmenter: Segmenter | null = null;
+  private lastProb: Float32Array | null = null;
+  private modelFrame = 0;
 
   mode: Mode = 'CLOAK';
   onModelProgress: ((loaded: number, total: number) => void) | null = null;
 
   private half: HTMLCanvasElement;
   private halfCtx: CanvasRenderingContext2D;
+  private full: HTMLCanvasElement;
+  private fullCtx: CanvasRenderingContext2D;
 
   constructor() {
     this.half = document.createElement('canvas');
-    const ctx = this.half.getContext('2d', { willReadFrequently: true });
-    if (ctx === null) throw new Error('canvas 2D غير متاح');
-    this.halfCtx = ctx;
+    const halfCtx = this.half.getContext('2d', { willReadFrequently: true });
+    if (halfCtx === null) throw new Error('canvas 2D غير متاح');
+    this.halfCtx = halfCtx;
+    this.full = document.createElement('canvas');
+    const fullCtx = this.full.getContext('2d', { willReadFrequently: true });
+    if (fullCtx === null) throw new Error('canvas 2D غير متاح');
+    this.fullCtx = fullCtx;
   }
 
   /** PP-HumanSeg is only needed for the clone modes, so it loads on first use. */
@@ -91,19 +101,33 @@ export class BrowserSession {
     return this.hsv;
   }
 
-  async process(frame: Uint8ClampedArray, width: number, height: number, now: number): Promise<{ out: Uint8ClampedArray; stats: FrameStats }> {
+  /** the last full-resolution frame, for colour picking from a click */
+  get lastFrame(): Uint8ClampedArray | null {
+    return this.last;
+  }
+
+  private last: Uint8ClampedArray | null = null;
+
+  async process(source: CanvasImageSource, width: number, height: number, now: number): Promise<{ out: Uint8ClampedArray; stats: FrameStats }> {
     const started = performance.now();
     const mw = Math.floor(width / MASK_SCALE);
     const mh = Math.floor(height / MASK_SCALE);
 
     // the mask maths runs at half resolution; the blend happens at full resolution
-    const source = new ImageData(new Uint8ClampedArray(frame), width, height);
-    const bitmap = await createImageBitmap(source);
-    this.half.width = mw;
-    this.half.height = mh;
-    this.halfCtx.drawImage(bitmap, 0, 0, mw, mh);
-    bitmap.close();
+    if (this.half.width !== mw || this.half.height !== mh) {
+      this.half.width = mw;
+      this.half.height = mh;
+    }
+    this.halfCtx.drawImage(source, 0, 0, mw, mh);
     const small = this.halfCtx.getImageData(0, 0, mw, mh).data;
+
+    if (this.full.width !== width || this.full.height !== height) {
+      this.full.width = width;
+      this.full.height = height;
+    }
+    this.fullCtx.drawImage(source, 0, 0, width, height);
+    const frame = this.fullCtx.getImageData(0, 0, width, height).data;
+    this.last = frame;
 
     const raw = maskFromRanges(small, mw, mh, hsvRanges(this.hsv));
     const steady = temporalAverage(this.history, raw);
@@ -161,9 +185,15 @@ export class BrowserSession {
 
     if (this.mode !== 'CLOAK') {
       await this.ensureSegmenter();
-      const modelStart = performance.now();
-      const prob = await this.segmenter!.probability(frame, width, height);
-      modelMs = performance.now() - modelStart;
+      // the segmentation net costs about three frames of budget, so it runs every
+      // third frame and the clones reuse the last mask in between
+      this.modelFrame += 1;
+      if (this.lastProb === null || this.modelFrame % MODEL_EVERY === 0) {
+        const modelStart = performance.now();
+        this.lastProb = await this.segmenter!.probability(frame, width, height);
+        modelMs = performance.now() - modelStart;
+      }
+      const prob = this.lastProb;
 
       // part05: a clone every 2.5 s while a person is in frame, five at most
       let present = 0;
@@ -207,8 +237,7 @@ export class BrowserSession {
     now: number,
   ): Uint8ClampedArray {
     const base = this.mode === 'CLOAK + CLONES' ? cloak : frame;
-    const out = new Float32Array(base.length);
-    for (let i = 0; i < base.length; i += 1) out[i] = base[i] ?? 0;
+    const out = new Uint8ClampedArray(base);
 
     for (const clone of this.clones) {
       const weight = fading ? fadeWeight((now - clone.time) / 1000) : 1;
@@ -223,18 +252,16 @@ export class BrowserSession {
     }
 
     // the live player on top, with the cloak taken out of the weight in CLOAK + CLONES
-    for (let p = 0, i = 0; p < prob.length; p += 1, i += 4) {
-      const a = (prob[p] ?? 0) * (this.mode === 'CLOAK + CLONES' ? 1 - (alpha[p] ?? 0) : 1);
+    const cloakMode = this.mode === 'CLOAK + CLONES';
+    for (let i = 0; i < out.length; i += 4) {
+      const p = i >> 2;
+      const a = (prob[p] ?? 0) * (cloakMode ? 1 - (alpha[p] ?? 0) : 1);
       if (a <= 0.002) continue;
       out[i] = (frame[i] ?? 0) * a + (out[i] ?? 0) * (1 - a);
       out[i + 1] = (frame[i + 1] ?? 0) * a + (out[i + 1] ?? 0) * (1 - a);
       out[i + 2] = (frame[i + 2] ?? 0) * a + (out[i + 2] ?? 0) * (1 - a);
     }
-
-    const result = new Uint8ClampedArray(out.length);
-    for (let i = 0; i < out.length; i += 1) result[i] = out[i] ?? 0;
-    for (let i = 3; i < result.length; i += 4) result[i] = 255;
-    return result;
+    return out;
   }
 }
 
