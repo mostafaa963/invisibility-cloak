@@ -47,6 +47,8 @@ export function useEngine(): EngineApi {
   const runningRef = useRef(false);
   const busyRef = useRef(false);
   const sizeRef = useRef(0);
+  // scratch canvas for reading the video at its own resolution when picking a colour
+  const pickCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileUrlRef = useRef<string | null>(null);
 
   const [status, setStatus] = useState<Status>('idle');
@@ -217,12 +219,36 @@ export function useEngine(): EngineApi {
     setBackgroundFrames(0);
   }, []);
 
+  // the picker reads the video at its own resolution: the shared parts/ code
+  // samples an 18 px box, and at 640×480 that box is four times wider across the
+  // picture than it is on a 720p camera, so a sleeve or an arm could never be
+  // picked on its own. Same box, same maths, sampled where the pixels are
   const pickAt = useCallback((x: number, y: number) => {
     const session = sessionRef.current;
     const frame = session?.lastFrame ?? null;
     if (session === null || frame === null) return;
     const size = SIZES[sizeRef.current] ?? SIZES[0];
-    setColour(session.pickAt(frame, size.width, size.height, x, y));
+    const video = videoRef.current;
+    const vw = video?.videoWidth ?? 0;
+    const vh = video?.videoHeight ?? 0;
+    const scratch =
+      vw > 0 && vh > 0 && (video?.readyState ?? 0) >= 2
+        ? (pickCanvasRef.current ?? (pickCanvasRef.current = document.createElement('canvas')))
+        : null;
+    const context = scratch === null ? null : scratch.getContext('2d', { willReadFrequently: true });
+    if (scratch === null || context === null || vw <= 0 || vh <= 0) {
+      setColour(session.pickAt(frame, size.width, size.height, x, y));
+      return;
+    }
+    if (scratch.width !== vw || scratch.height !== vh) {
+      scratch.width = vw;
+      scratch.height = vh;
+    }
+    context.drawImage(video!, 0, 0, vw, vh);
+    const native = context.getImageData(0, 0, vw, vh).data;
+    const nx = Math.min(vw - 1, Math.max(0, Math.round((x / size.width) * vw)));
+    const ny = Math.min(vh - 1, Math.max(0, Math.round((y / size.height) * vh)));
+    setColour(session.pickAt(native, vw, vh, nx, ny));
   }, []);
 
   const clearClones = useCallback(() => {
