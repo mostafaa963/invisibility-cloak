@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { Status } from '../hooks/useEngine';
 
@@ -14,6 +14,7 @@ interface StageProps {
   modelPercent: number;
   onStart: () => void;
   onFile: (file: File) => void;
+  onDemo: () => void;
   onPick: (x: number, y: number) => void;
 }
 
@@ -25,8 +26,8 @@ export function Stage(props: StageProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [fit, setFit] = useState<{ w: number; h: number } | null>(null);
 
-  // The frame is drawn at the camera's aspect ratio and letterboxed inside the
-  // stage, so what you see is the whole picture, never a cropped centre.
+  // the picture keeps the camera's aspect ratio and is letterboxed inside the
+  // stage, so what you see is the whole frame, never a cropped centre
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
@@ -44,7 +45,7 @@ export function Stage(props: StageProps) {
     return () => observer.disconnect();
   }, [props.canvasRef]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = props.canvasRef.current;
     if (!canvas) return;
     canvas.style.width = fit ? `${fit.w}px` : '100%';
@@ -61,7 +62,7 @@ export function Stage(props: StageProps) {
   }
 
   return (
-    <section className="stage" aria-label="صورة الكاميرا">
+    <section className="stage" aria-label="Camera view">
       <video ref={props.videoRef} playsInline muted className="stage__video" />
       <div className="stage__frame" ref={frameRef}>
         <canvas
@@ -73,78 +74,98 @@ export function Stage(props: StageProps) {
         />
       </div>
 
+      {status === 'idle' && (
+        <div className="placeholder" aria-hidden="true">
+          <div className="placeholder__frame">
+            <span className="placeholder__label">Preview · 4:3</span>
+          </div>
+        </div>
+      )}
+
       {status !== 'live' && (
-        <div className="veil">
+        <div className={`veil${status === 'error' ? ' veil--error' : ''}`}>
           {status === 'error' ? (
             <>
-              <p className="veil__title">مش قادر أشغّل الكاميرا</p>
+              <p className="veil__title">Couldn’t start the source</p>
               <p className="veil__text">{error}</p>
-              <button type="button" className="btn btn--go" onClick={props.onStart}>
-                حاول تاني
-              </button>
+              <div className="veil__actions">
+                <button type="button" className="btn btn--primary" onClick={props.onStart}>
+                  Camera
+                </button>
+                <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+                  Video file
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={props.onDemo}>
+                  Demo
+                </button>
+              </div>
             </>
           ) : status === 'starting' ? (
             <>
-              <p className="veil__title">بستنى إذن الكاميرا…</p>
-              <p className="veil__text">لو المتصفح سأل، اختار «السماح».</p>
+              <p className="veil__title">Waiting for the camera…</p>
+              <p className="veil__text">لو المتصفح سأل عن الإذن، اختار «السماح».</p>
             </>
           ) : (
             <>
               <p className="veil__title">اللي لابس اللون اللي تختاره بيختفي من الصورة</p>
               <p className="veil__text">
-                البرنامج بياخد لون القماشة اللي بتحدده، ويحط مكانها صورة الخلفية اللي سجّلتها — فبيبان
-                كأن اللي لابسها مش موجود. كل الحساب جوه المتصفح، مفيش فريم بيتبعت لأي سيرفر.
+                البرنامج بياخد لون القماشة اللي بتحدده، ويحط مكانها صورة الخلفية اللي سجّلتها. كل
+                الحساب جوه المتصفح، مفيش frame بيتبعت لأي سيرفر.
               </p>
               <ol className="veil__steps">
                 <li>
-                  <span>1</span> التقاط الخلفية: اضغط «التقاط الخلفية» واخرج من الكادر ٣ ثواني.
+                  <span>01</span> Capture background: اضغط الزرار واخرج من الكادر ٣ ثواني.
                 </li>
                 <li>
-                  <span>2</span> اختيار اللون: ارفع القماشة واضغط عليها في الصورة.
+                  <span>02</span> Color: ارفع القماشة واضغط عليها في الصورة.
                 </li>
                 <li>
-                  <span>3</span> شوف نفسك شفاف: القماشة بتختفي واللي وراها بيبان.
+                  <span>03</span> شوف نفسك شفاف: القماشة بتختفي واللي وراها بيبان.
                 </li>
               </ol>
               <div className="veil__actions">
-                <button type="button" className="btn btn--go" onClick={props.onStart}>
-                  تشغيل الكاميرا
+                <button type="button" className="btn btn--primary" onClick={props.onStart}>
+                  Camera
                 </button>
                 <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
-                  شغّل من فيديو
+                  Video file
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={props.onDemo}>
+                  Demo
                 </button>
               </div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="video/*"
-                className="visually-hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file !== undefined) props.onFile(file);
-                  event.target.value = '';
-                }}
-              />
             </>
           )}
         </div>
       )}
 
+      <input
+        ref={fileRef}
+        type="file"
+        accept="video/*"
+        className="visually-hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file !== undefined) props.onFile(file);
+          event.target.value = '';
+        }}
+      />
+
       {backgroundCapturing && (
-        <p className="banner banner--live" role="status">
+        <p className="banner" role="status">
           اخرج من الكادر · {Math.min(props.backgroundFrames, BACKGROUND_FRAMES)}/{BACKGROUND_FRAMES}
         </p>
       )}
 
       {status === 'live' && !backgroundReady && !backgroundCapturing && (
         <p className="banner" role="status">
-          ابدأ بـ«التقاط الخلفية» عشان الخفاء يشتغل
+          ابدأ بـ Capture background عشان cloak يشتغل
         </p>
       )}
 
       {props.modelLoading && (
         <p className="banner banner--model" role="status">
-          بتحميل موديل PP-HumanSeg · {props.modelPercent}%
+          Loading PP-HumanSeg · {props.modelPercent}%
           <span className="banner__bar" aria-hidden="true">
             <span className="banner__fill" style={{ width: `${props.modelPercent}%` }} />
           </span>

@@ -88,6 +88,7 @@ export default function App() {
           }
           onStart={() => void engine.start()}
           onFile={(file) => void engine.startFromFile(file)}
+          onDemo={() => void engine.startDemo()}
           onPick={engine.pickAt}
         />
 
@@ -100,6 +101,7 @@ export default function App() {
           sizeIndex={engine.sizeIndex}
           backgroundReady={backgroundReady}
           source={engine.source}
+          onCamera={() => void engine.start()}
           onBackground={engine.captureBackground}
           onFile={(file) => void engine.startFromFile(file)}
           onDemo={() => void engine.startDemo()}
@@ -114,7 +116,7 @@ export default function App() {
         <span>
           مشروع التخرج · Computational Perception — نفس خطوات <code>parts/</code> منفّذة في المتصفح.
         </span>
-        <span className="foot__en">PP-HumanSeg onnx · onnxruntime-web · wasm</span>
+        <span className="foot__en">PP-HumanSeg · onnxruntime-web · wasm</span>
       </footer>
 
       <HelpSheet open={helpOpen} onClose={closeHelp} />

@@ -9,10 +9,10 @@ interface HeaderProps {
 }
 
 const LABELS: Record<Status, string> = {
-  idle: 'متوقف',
-  starting: 'بيجهّز',
-  live: 'شغال',
-  error: 'خطأ',
+  idle: 'Idle',
+  starting: 'Starting',
+  live: 'Live',
+  error: 'Error',
 };
 
 export function Header({ status, fps, frameMs, onHelp }: HeaderProps) {
@@ -20,9 +20,7 @@ export function Header({ status, fps, frameMs, onHelp }: HeaderProps) {
     <header className="bar">
       <div className="bar__id">
         <h1 className="bar__name">العباءة الخفية</h1>
-        <p className="bar__sub">
-          Invisibility Cloak · OpenCV pipeline in the browser · PP-HumanSeg
-        </p>
+        <p className="bar__sub">Invisibility Cloak · PP-HumanSeg · onnxruntime-web</p>
       </div>
 
       <div className="bar__state">
@@ -30,17 +28,17 @@ export function Header({ status, fps, frameMs, onHelp }: HeaderProps) {
           <span className="pill__dot" aria-hidden="true" />
           {LABELS[status]}
         </span>
-        <dl className="bar__numbers">
+        <dl className="hud">
           <div>
-            <dt>fps</dt>
+            <dt>FPS</dt>
             <dd>{status === 'live' ? fps : '—'}</dd>
           </div>
           <div>
-            <dt>frame</dt>
+            <dt>Frame</dt>
             <dd>{frameMs === null ? '—' : `${Math.round(frameMs)} ms`}</dd>
           </div>
         </dl>
-        <button type="button" className="iconbtn" onClick={onHelp} aria-label="التعليمات">
+        <button type="button" className="iconbtn" onClick={onHelp} aria-label="Help">
           <IconHelp />
         </button>
       </div>
