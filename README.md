@@ -18,7 +18,8 @@ in the same order as `main.py` and answers with the processed frame.
 
 ## Where the live demo runs
 
-- **Browser build (live):** GitHub Pages, built by `.github/workflows/pages.yml` from `web/`.
+- **Browser build (live):** GitHub Pages, served from the `gh-pages` branch. There is no CI
+  workflow: `cd web && npm run build` writes `web/dist`, and that build is pushed to `gh-pages`.
   The pipeline runs inside the page: `web/src/engine/pipeline.ts` is the `parts/` maths in
   TypeScript and `web/src/engine/model.ts` runs PP-HumanSeg through onnxruntime-web.
 - **Server build:** `server/` (FastAPI + WebSocket) with the same `parts/` modules imported
