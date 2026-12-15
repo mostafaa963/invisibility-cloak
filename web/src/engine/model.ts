@@ -16,7 +16,8 @@ import * as ort from 'onnxruntime-web';
 const VERSION = '1.31.1';
 ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${VERSION}/dist/`;
 // GitHub Pages cannot send COOP/COEP, so threads are not available: one thread it is.
-ort.env.wasm.numThreads = 1;
+export const THREADS = 1;
+ort.env.wasm.numThreads = THREADS;
 
 const MODEL_URL = 'models/pphumanseg.onnx';
 const INPUT = 192;

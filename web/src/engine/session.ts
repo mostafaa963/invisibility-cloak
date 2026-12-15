@@ -37,6 +37,8 @@ export interface FrameStats {
   frameMs: number;
   maskMs: number;
   modelMs: number;
+  /** where the cloak mask sits in the frame, 0..1, for the stage overlay */
+  bbox: { x: number; y: number; w: number; h: number } | null;
 }
 
 interface Clone {
@@ -136,8 +138,31 @@ export class BrowserSession {
     const maskMs = performance.now() - started;
 
     let covered = 0;
-    for (let p = 0; p < clean.length; p += 1) if ((clean[p] ?? 0) !== 0) covered += 1;
+    let minX = mw;
+    let minY = mh;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < mh; y += 1) {
+      const row = y * mw;
+      for (let x = 0; x < mw; x += 1) {
+        if ((clean[row + x] ?? 0) === 0) continue;
+        covered += 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
     const cloakPercent = Math.round((covered / clean.length) * 10000) / 100;
+    const bbox =
+      maxX >= 0
+        ? {
+            x: minX / mw,
+            y: minY / mh,
+            w: (maxX - minX + 1) / mw,
+            h: (maxY - minY + 1) / mh,
+          }
+        : null;
 
     if (this.backgroundCapturing) {
       this.backgroundRun.push(new Uint8ClampedArray(frame));
@@ -158,6 +183,7 @@ export class BrowserSession {
           frameMs: performance.now() - started,
           maskMs,
           modelMs: 0,
+          bbox,
         },
       };
     }
@@ -174,6 +200,7 @@ export class BrowserSession {
           frameMs: performance.now() - started,
           maskMs,
           modelMs: 0,
+          bbox,
         },
       };
     }
@@ -223,6 +250,7 @@ export class BrowserSession {
         frameMs: performance.now() - started,
         maskMs,
         modelMs,
+        bbox,
       },
     };
   }

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Header } from './components/Header';
 import { HelpSheet } from './components/HelpSheet';
 import { Rail } from './components/Rail';
 import { Stage } from './components/Stage';
+import { Strip } from './components/Strip';
+import { Telemetry } from './components/Telemetry';
 import { MODES } from './engine/session';
-import { useEngine } from './hooks/useEngine';
+import { SIZES, useEngine } from './hooks/useEngine';
 
 const HELP_KEY = 'cloak.help.seen';
 
@@ -12,7 +13,7 @@ export default function App() {
   const engine = useEngine();
   const [helpOpen, setHelpOpen] = useState(false);
 
-  // first visit: the sheet explains the three steps before anything else
+  // first visit: the sheet explains the four steps before anything else
   useEffect(() => {
     try {
       if (window.localStorage.getItem(HELP_KEY) === null) setHelpOpen(true);
@@ -36,11 +37,12 @@ export default function App() {
     engine.pickAt(Math.round(canvas.width / 2), Math.round(canvas.height / 2));
   }, [engine]);
 
-  // keyboard shortcuts, the same keys the desktop program uses
+  // the same keys the desktop program uses, plus space for start / stop
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
-      if (target !== null && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      const tag = target?.tagName ?? '';
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
       const key = event.key.toLowerCase();
       if (key === 'escape') {
         setHelpOpen(false);
@@ -48,6 +50,12 @@ export default function App() {
       }
       if (key === '?' || (key === '/' && event.shiftKey)) {
         setHelpOpen((open) => !open);
+        return;
+      }
+      if (key === ' ' && tag !== 'BUTTON') {
+        event.preventDefault();
+        if (engine.status === 'live') engine.stop();
+        else void engine.start();
         return;
       }
       if (key === 'b') engine.captureBackground();
@@ -62,26 +70,39 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [engine, pickCentre]);
 
-  const backgroundReady = engine.stats?.backgroundReady ?? false;
-
   return (
-    <div className="shell">
-      <Header
+    <div className="app">
+      <Rail
         status={engine.status}
-        fps={engine.fps}
-        frameMs={engine.stats?.frameMs ?? null}
+        mode={engine.mode}
+        colour={engine.colour}
+        sizeIndex={engine.sizeIndex}
+        backgroundReady={engine.stats?.backgroundReady ?? false}
+        backgroundFrames={Math.round((engine.stats?.backgroundProgress ?? 0) * 30)}
+        source={engine.source}
+        frameLabel={(SIZES[engine.sizeIndex] ?? SIZES[0]).label}
+        onCamera={() => void engine.start()}
+        onBackground={engine.captureBackground}
+        onFile={(file) => void engine.startFromFile(file)}
+        onDemo={() => void engine.startDemo()}
+        onMode={engine.setMode}
+        onSize={engine.setSizeIndex}
+        onClear={engine.clearClones}
+        onStop={engine.stop}
         onHelp={() => setHelpOpen(true)}
       />
 
-      <main className="layout">
+      <div className="main">
+        <Strip />
         <Stage
           status={engine.status}
           error={engine.error}
           videoRef={engine.videoRef}
           canvasRef={engine.canvasRef}
+          stats={engine.stats}
           backgroundCapturing={engine.backgroundCapturing}
           backgroundFrames={engine.backgroundFrames}
-          backgroundReady={backgroundReady}
+          backgroundReady={engine.stats?.backgroundReady ?? false}
           modelLoading={engine.model.loading}
           modelPercent={
             engine.model.total === 0 ? 0 : Math.round((engine.model.loaded / engine.model.total) * 100)
@@ -91,33 +112,8 @@ export default function App() {
           onDemo={() => void engine.startDemo()}
           onPick={engine.pickAt}
         />
-
-        <Rail
-          status={engine.status}
-          mode={engine.mode}
-          colour={engine.colour}
-          stats={engine.stats}
-          fps={engine.fps}
-          sizeIndex={engine.sizeIndex}
-          backgroundReady={backgroundReady}
-          source={engine.source}
-          onCamera={() => void engine.start()}
-          onBackground={engine.captureBackground}
-          onFile={(file) => void engine.startFromFile(file)}
-          onDemo={() => void engine.startDemo()}
-          onMode={engine.setMode}
-          onSize={engine.setSizeIndex}
-          onClear={engine.clearClones}
-          onStop={engine.stop}
-        />
-      </main>
-
-      <footer className="foot">
-        <span>
-          مشروع التخرج · Computational Perception — نفس خطوات <code>parts/</code> منفّذة في المتصفح.
-        </span>
-        <span className="foot__en">PP-HumanSeg · onnxruntime-web · wasm</span>
-      </footer>
+        <Telemetry status={engine.status} fps={engine.fps} stats={engine.stats} />
+      </div>
 
       <HelpSheet open={helpOpen} onClose={closeHelp} />
     </div>
