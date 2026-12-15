@@ -14,8 +14,7 @@ interface StageProps {
   backgroundReady: boolean;
   modelLoading: boolean;
   modelPercent: number;
-  onStart: () => void;
-  onFile: (file: File) => void;
+  onPickVideo: () => void;
   onDemo: () => void;
   onPick: (x: number, y: number) => void;
 }
@@ -25,7 +24,6 @@ const BACKGROUND_FRAMES = 30;
 export function Stage(props: StageProps) {
   const { status, error, backgroundCapturing, backgroundReady, stats } = props;
   const frameRef = useRef<HTMLDivElement | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
   const [fit, setFit] = useState<{ w: number; h: number } | null>(null);
   const [size, setSize] = useState({ w: 640, h: 480 });
 
@@ -66,7 +64,7 @@ export function Stage(props: StageProps) {
   const showBox = bbox !== null && (stats?.cloakPercent ?? 0) > 0.4;
 
   return (
-    <section className="stage" aria-label="Camera view">
+    <section className="stage" aria-label="Video preview">
       <video ref={props.videoRef} playsInline muted className="stage__video" />
       <div className="stage__frame" ref={frameRef}>
         <div className="frame" style={{ width: fit?.w, height: fit?.h }}>
@@ -110,25 +108,22 @@ export function Stage(props: StageProps) {
         <div className="intro">
           <h2 className="intro__title">اللون اللي على القماش هو اللي بيختفي</h2>
           <p className="intro__text">
-            صوّر مرة واحدة، اختار لون، وبعدها أي حاجة بنفس اللون هتختفي من الصورة، وتظهر مكانها
-            الخلفية.
+            هات فيديو ليك لابس القماش، اختار لون، وبعدها أي حاجة بنفس اللون هتختفي من الصورة،
+            وتظهر مكانها الخلفية.
           </p>
           <ol className="intro__steps">
             <li>
-              <span>01</span> افتح Camera أو Video file واختار مصدر الصورة.
+              <span>01</span> دوس Video file وافتح فيديو ليك لابس القماش، أو جرّب الـDemo.
             </li>
             <li>
-              <span>02</span> دوس Capture background والغرفة فاضية.
+              <span>02</span> دوس Capture background على لحظة الغرفة فاضية.
             </li>
             <li>
               <span>03</span> دوس على اللون في الصورة، وبعدها اختار Mode.
             </li>
           </ol>
           <div className="intro__actions">
-            <button type="button" className="btn btn--primary" onClick={props.onStart}>
-              Camera
-            </button>
-            <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+            <button type="button" className="btn btn--primary" onClick={props.onPickVideo}>
               Video file
             </button>
             <button type="button" className="btn btn--ghost" onClick={props.onDemo}>
@@ -140,8 +135,8 @@ export function Stage(props: StageProps) {
 
       {status === 'starting' && (
         <div className="intro intro--slim">
-          <h2 className="intro__title">Waiting for the camera…</h2>
-          <p className="intro__text">لو المتصفح سأل عن الإذن، اختار «السماح».</p>
+          <h2 className="intro__title">Loading the video…</h2>
+          <p className="intro__text">أول فريم بياخد وقت أطول من الباقي، استنى لحظة.</p>
         </div>
       )}
 
@@ -150,10 +145,7 @@ export function Stage(props: StageProps) {
           <h2 className="intro__title">Couldn’t start the source</h2>
           <p className="intro__text">{error}</p>
           <div className="intro__actions">
-            <button type="button" className="btn btn--primary" onClick={props.onStart}>
-              Camera
-            </button>
-            <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+            <button type="button" className="btn btn--primary" onClick={props.onPickVideo}>
               Video file
             </button>
             <button type="button" className="btn btn--ghost" onClick={props.onDemo}>
@@ -163,17 +155,6 @@ export function Stage(props: StageProps) {
         </div>
       )}
 
-      <input
-        ref={fileRef}
-        type="file"
-        accept="video/*"
-        className="visually-hidden"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file !== undefined) props.onFile(file);
-          event.target.value = '';
-        }}
-      />
 
       {backgroundCapturing && (
         <p className="stage__banner" role="status">

@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { MODES, type Mode } from '../engine/session';
 import { SIZES } from '../hooks/useEngine';
 import type { Hsv } from '../engine/pipeline';
@@ -13,7 +12,7 @@ interface RailProps {
   backgroundFrames: number;
   source: SourceInfo | null;
   frameLabel: string;
-  onCamera: () => void;
+  onPickVideo: () => void;
   onBackground: () => void;
   onFile: (file: File) => void;
   onDemo: () => void;
@@ -48,7 +47,6 @@ const STATUS_LABEL: Record<Status, string> = {
 export function Rail(props: RailProps) {
   const { status, colour } = props;
   const live = status === 'live';
-  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const sourceKind = props.source?.kind ?? null;
   const backgroundNote = props.backgroundReady
@@ -80,37 +78,23 @@ export function Rail(props: RailProps) {
             <span className="sec__hint">مين الصورة</span>
           </div>
           <div className="seg" role="group" aria-label="Source">
-            <button type="button" className="seg__cell" disabled={live} onClick={props.onDemo}>
-              Demo
-            </button>
             <button
               type="button"
-              className={`seg__cell${sourceKind === 'file' ? ' seg__cell--on' : ''}`}
+              className={`seg__cell${sourceKind !== 'demo' ? ' seg__cell--on' : ''}`}
               disabled={live}
-              onClick={() => fileRef.current?.click()}
+              onClick={props.onPickVideo}
             >
               Video file
             </button>
             <button
               type="button"
-              className={`seg__cell${sourceKind === 'camera' ? ' seg__cell--on' : ''}`}
+              className={`seg__cell${sourceKind === 'demo' ? ' seg__cell--on' : ''}`}
               disabled={live}
-              onClick={props.onCamera}
+              onClick={props.onDemo}
             >
-              Camera
+              Demo
             </button>
           </div>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="video/*"
-            className="visually-hidden"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file !== undefined) props.onFile(file);
-              event.target.value = '';
-            }}
-          />
         </section>
 
         <section className="sec">
@@ -215,9 +199,9 @@ export function Rail(props: RailProps) {
             <span>Stop</span>
           </button>
         ) : (
-          <button type="button" className="action action--go" onClick={props.onCamera}>
+          <button type="button" className="action action--go" onClick={props.onPickVideo}>
             <kbd>SPACE</kbd>
-            <span>Start camera</span>
+            <span>Choose video</span>
           </button>
         )}
         {live && (

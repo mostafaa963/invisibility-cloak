@@ -10,7 +10,7 @@ export const SIZES = [
 export type Status = 'idle' | 'starting' | 'live' | 'error';
 
 export interface SourceInfo {
-  kind: 'camera' | 'file';
+  kind: 'file' | 'demo';
   label: string;
 }
 
@@ -28,7 +28,6 @@ export interface EngineApi {
   backgroundCapturing: boolean;
   backgroundFrames: number;
   source: SourceInfo | null;
-  start: () => Promise<void>;
   startFromFile: (file: File) => Promise<void>;
   startDemo: () => Promise<void>;
   stop: () => void;
@@ -45,7 +44,6 @@ export function useEngine(): EngineApi {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sessionRef = useRef<BrowserSession | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const runningRef = useRef(false);
   const busyRef = useRef(false);
   const sizeRef = useRef(0);
@@ -80,8 +78,6 @@ export function useEngine(): EngineApi {
 
   const stop = useCallback(() => {
     runningRef.current = false;
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
     releaseVideo();
     setSource(null);
     setStatus('idle');
@@ -153,50 +149,15 @@ export function useEngine(): EngineApi {
     loop();
   }, [loop, mode]);
 
-  const start = useCallback(async () => {
-    setStatus('starting');
-    setError('');
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-        audio: false,
-      });
-      streamRef.current = stream;
-      const video = videoRef.current;
-      if (video === null) throw new Error('عنصر الفيديو مش موجود');
-      releaseVideo();
-      video.srcObject = stream;
-      await video.play();
-      setSource({ kind: 'camera', label: 'كاميرا الجهاز' });
-      await boot();
-    } catch (problem) {
-      const name = problem instanceof Error ? problem.name : '';
-      const message =
-        name === 'NotAllowedError'
-          ? 'الإذن بالكاميرا مرفوض. اسمح بالكاميرا من إعدادات المتصفح وجرّب تاني.'
-          : name === 'NotFoundError'
-            ? 'مفيش كاميرا على الجهاز ده. وصّل كاميرا وجرّب تاني، أو شغّل من فيديو.'
-            : problem instanceof Error
-              ? problem.message
-              : 'تعذّر تشغيل الكاميرا';
-      setError(message);
-      setStatus('error');
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-  }, [boot, releaseVideo]);
-
-  // same pipeline, but the frames come from a file the user picked: it loops
-  // like a camera, which is what you want for a demo without the cloth
+  // the only way in: a video the user picked, played on a loop. there is no
+  // camera path and the page never asks for a camera permission
   const startFromFile = useCallback(
-    async (file: File) => {
+    async (file: File, kind: 'file' | 'demo' = 'file') => {
       setStatus('starting');
       setError('');
       try {
         const video = videoRef.current;
         if (video === null) throw new Error('عنصر الفيديو مش موجود');
-        streamRef.current?.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
         releaseVideo();
         const url = URL.createObjectURL(file);
         fileUrlRef.current = url;
@@ -205,7 +166,7 @@ export function useEngine(): EngineApi {
         video.muted = true;
         video.playsInline = true;
         await video.play();
-        setSource({ kind: 'file', label: file.name });
+        setSource({ kind, label: file.name });
         await boot();
       } catch (problem) {
         const name = problem instanceof Error ? problem.name : '';
@@ -230,7 +191,7 @@ export function useEngine(): EngineApi {
       const response = await fetch(new URL('demo/demo.mp4', document.baseURI).href);
       if (!response.ok) throw new Error(`الملف مش موجود (${response.status})`);
       const blob = await response.blob();
-      await startFromFile(new File([blob], 'demo.mp4', { type: 'video/mp4' }));
+      await startFromFile(new File([blob], 'demo.mp4', { type: 'video/mp4' }), 'demo');
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'تعذّر تحميل الديمو');
       setStatus('error');
@@ -284,7 +245,6 @@ export function useEngine(): EngineApi {
     backgroundCapturing,
     backgroundFrames,
     source,
-    start,
     startFromFile,
     startDemo,
     stop,

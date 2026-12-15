@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { HelpSheet } from './components/HelpSheet';
 import { Rail } from './components/Rail';
 import { Stage } from './components/Stage';
@@ -12,6 +12,10 @@ const HELP_KEY = 'cloak.help.seen';
 export default function App() {
   const engine = useEngine();
   const [helpOpen, setHelpOpen] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  // one picker for the whole page: the rail button, the stage buttons and SPACE
+  const openPicker = useCallback(() => fileRef.current?.click(), []);
 
   // first visit: the sheet explains the four steps before anything else
   useEffect(() => {
@@ -55,7 +59,7 @@ export default function App() {
       if (key === ' ' && tag !== 'BUTTON') {
         event.preventDefault();
         if (engine.status === 'live') engine.stop();
-        else void engine.start();
+        else openPicker();
         return;
       }
       if (key === 'b') engine.captureBackground();
@@ -68,7 +72,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [engine, pickCentre]);
+  }, [engine, openPicker, pickCentre]);
 
   return (
     <div className="app">
@@ -81,7 +85,7 @@ export default function App() {
         backgroundFrames={Math.round((engine.stats?.backgroundProgress ?? 0) * 30)}
         source={engine.source}
         frameLabel={(SIZES[engine.sizeIndex] ?? SIZES[0]).label}
-        onCamera={() => void engine.start()}
+        onPickVideo={openPicker}
         onBackground={engine.captureBackground}
         onFile={(file) => void engine.startFromFile(file)}
         onDemo={() => void engine.startDemo()}
@@ -107,13 +111,24 @@ export default function App() {
           modelPercent={
             engine.model.total === 0 ? 0 : Math.round((engine.model.loaded / engine.model.total) * 100)
           }
-          onStart={() => void engine.start()}
-          onFile={(file) => void engine.startFromFile(file)}
+          onPickVideo={openPicker}
           onDemo={() => void engine.startDemo()}
           onPick={engine.pickAt}
         />
         <Telemetry status={engine.status} fps={engine.fps} stats={engine.stats} />
       </div>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="video/*"
+        className="visually-hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file !== undefined) void engine.startFromFile(file);
+          event.target.value = '';
+        }}
+      />
 
       <HelpSheet open={helpOpen} onClose={closeHelp} />
     </div>
