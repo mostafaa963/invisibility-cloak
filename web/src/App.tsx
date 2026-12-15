@@ -97,7 +97,7 @@ export default function App() {
       />
 
       <div className="main">
-        <Strip />
+        <Strip videoRef={engine.videoRef} canvasRef={engine.canvasRef} />
         <Stage
           status={engine.status}
           error={engine.error}
