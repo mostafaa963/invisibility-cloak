@@ -41,3 +41,20 @@ pip install -r requirements.txt
 | 8 | Trick Recorder (`r`) | Mostafa Ahmed Khalaf | `parts/part08_trick_recorder_mostafa_khalaf.py` |
 | 9 | Screen & Modes *(Integrator)* | Nourhan Mostafa | `parts/part09_screen_modes_nourhan_mostafa.py` |
 | 10 | Test Lead (20 Clips) | Menna Mohamed | `parts/part10_test_lead_menna_mohamed.py` |
+
+## Web version (FastAPI + React)
+
+The same ten `parts/` modules, unchanged, behind a FastAPI service with a React front end:
+the browser sends one JPEG frame over a WebSocket and gets the processed frame back.
+
+```bash
+pip install -r server/requirements.txt
+cd web && npm install && npm run build && cd ..
+uvicorn server.app:app --port 8000
+```
+
+- `server/pipeline.py` — per-session state around the pipeline (background, 5-frame mask history, clones).
+- `server/app.py` — the WebSocket endpoint and the static front end.
+- `web/` — React UI (Arabic RTL, English technical labels).
+- `bench/perf.py` — measured numbers: per-stage milliseconds and the real WebSocket round trip.
+- `Dockerfile` — two stages (node builds the UI, python runs the API on port 7860).
