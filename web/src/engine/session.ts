@@ -1,0 +1,249 @@
+/**
+ * One reading of the room, in the browser: the background, the five-frame mask
+ * history and the clones, driven exactly like main.py drives them.
+ *
+ * The pipeline itself lives in ./pipeline (the parts/ maths) and ./model (PP-HumanSeg).
+ */
+
+import { loadSegmenter, type Segmenter } from './model';
+import {
+  blendCloak,
+  cleanMask,
+  fadeWeight,
+  hsvRanges,
+  maskFromRanges,
+  MASK_SCALE,
+  pickColour,
+  softAlpha,
+  temporalAverage,
+  type Hsv,
+} from './pipeline';
+
+export const MODES = ['CLOAK', 'CLONES', 'FADING CLONES', 'CLOAK + CLONES'] as const;
+export type Mode = (typeof MODES)[number];
+
+const BACKGROUND_FRAMES = 30;
+const CLONE_INTERVAL = 2.5;
+const MAX_CLONES = 5;
+
+export interface FrameStats {
+  mode: Mode;
+  backgroundReady: boolean;
+  backgroundProgress: number;
+  cloakPercent: number;
+  clones: number;
+  frameMs: number;
+  maskMs: number;
+  modelMs: number;
+}
+
+interface Clone {
+  frame: Uint8ClampedArray;
+  alpha: Float32Array;
+  time: number;
+}
+
+export class BrowserSession {
+  private background: Uint8ClampedArray | null = null;
+  private backgroundRun: Uint8ClampedArray[] = [];
+  private backgroundCapturing = false;
+  private history: Uint8Array[] = [];
+  private hsv: Hsv = [110, 170, 150];
+  private clones: Clone[] = [];
+  private lastCloneAt = 0;
+  private segmenter: Segmenter | null = null;
+
+  mode: Mode = 'CLOAK';
+  onModelProgress: ((loaded: number, total: number) => void) | null = null;
+
+  private half: HTMLCanvasElement;
+  private halfCtx: CanvasRenderingContext2D;
+
+  constructor() {
+    this.half = document.createElement('canvas');
+    const ctx = this.half.getContext('2d', { willReadFrequently: true });
+    if (ctx === null) throw new Error('canvas 2D غير متاح');
+    this.halfCtx = ctx;
+  }
+
+  /** PP-HumanSeg is only needed for the clone modes, so it loads on first use. */
+  async ensureSegmenter(): Promise<void> {
+    if (this.segmenter !== null) return;
+    this.segmenter = await loadSegmenter((loaded, total) => this.onModelProgress?.(loaded, total));
+  }
+
+  startBackground(): void {
+    this.backgroundRun = [];
+    this.backgroundCapturing = true;
+  }
+
+  get backgroundActive(): boolean {
+    return this.backgroundCapturing;
+  }
+
+  clearClones(): void {
+    this.clones = [];
+  }
+
+  pickAt(frame: Uint8ClampedArray, width: number, height: number, x: number, y: number): Hsv {
+    this.hsv = pickColour(frame, width, height, x, y);
+    this.history = [];
+    return this.hsv;
+  }
+
+  async process(frame: Uint8ClampedArray, width: number, height: number, now: number): Promise<{ out: Uint8ClampedArray; stats: FrameStats }> {
+    const started = performance.now();
+    const mw = Math.floor(width / MASK_SCALE);
+    const mh = Math.floor(height / MASK_SCALE);
+
+    // the mask maths runs at half resolution; the blend happens at full resolution
+    const source = new ImageData(new Uint8ClampedArray(frame), width, height);
+    const bitmap = await createImageBitmap(source);
+    this.half.width = mw;
+    this.half.height = mh;
+    this.halfCtx.drawImage(bitmap, 0, 0, mw, mh);
+    bitmap.close();
+    const small = this.halfCtx.getImageData(0, 0, mw, mh).data;
+
+    const raw = maskFromRanges(small, mw, mh, hsvRanges(this.hsv));
+    const steady = temporalAverage(this.history, raw);
+    const clean = cleanMask(steady, mw, mh);
+    const alpha = softAlpha(clean, mw, mh);
+    const maskMs = performance.now() - started;
+
+    let covered = 0;
+    for (let p = 0; p < clean.length; p += 1) if ((clean[p] ?? 0) !== 0) covered += 1;
+    const cloakPercent = Math.round((covered / clean.length) * 10000) / 100;
+
+    if (this.backgroundCapturing) {
+      this.backgroundRun.push(new Uint8ClampedArray(frame));
+      if (this.backgroundRun.length >= BACKGROUND_FRAMES) {
+        this.background = averageFrames(this.backgroundRun, frame.length);
+        this.backgroundRun = [];
+        this.backgroundCapturing = false;
+        this.history = [];
+      }
+      return {
+        out: new Uint8ClampedArray(frame),
+        stats: {
+          mode: this.mode,
+          backgroundReady: this.background !== null,
+          backgroundProgress: this.backgroundCapturing ? this.backgroundRun.length / BACKGROUND_FRAMES : 0,
+          cloakPercent,
+          clones: this.clones.length,
+          frameMs: performance.now() - started,
+          maskMs,
+          modelMs: 0,
+        },
+      };
+    }
+
+    if (this.background === null) {
+      return {
+        out: new Uint8ClampedArray(frame),
+        stats: {
+          mode: this.mode,
+          backgroundReady: false,
+          backgroundProgress: 0,
+          cloakPercent,
+          clones: 0,
+          frameMs: performance.now() - started,
+          maskMs,
+          modelMs: 0,
+        },
+      };
+    }
+
+    const cloak = blendCloak(frame, this.background, alpha, width, height, MASK_SCALE);
+    let out = cloak;
+    let modelMs = 0;
+    let clones = this.clones.length;
+
+    if (this.mode !== 'CLOAK') {
+      await this.ensureSegmenter();
+      const modelStart = performance.now();
+      const prob = await this.segmenter!.probability(frame, width, height);
+      modelMs = performance.now() - modelStart;
+
+      // part05: a clone every 2.5 s while a person is in frame, five at most
+      let present = 0;
+      for (let p = 0; p < prob.length; p += 1) if ((prob[p] ?? 0) > 0.4) present += 1;
+      if (present / prob.length >= 0.02 && now - this.lastCloneAt >= CLONE_INTERVAL * 1000) {
+        this.clones.push({ frame: new Uint8ClampedArray(frame), alpha: prob, time: now });
+        if (this.clones.length > MAX_CLONES) this.clones.shift();
+        this.lastCloneAt = now;
+      }
+
+      // part06: linear fade, dropping the ones that are gone
+      const fading = this.mode !== 'CLONES';
+      this.clones = this.clones.filter((clone) => !fading || fadeWeight((now - clone.time) / 1000) > 0.02);
+      clones = this.clones.length;
+
+      out = this.composite(frame, cloak, alpha, prob, fading, now);
+    }
+
+    return {
+      out,
+      stats: {
+        mode: this.mode,
+        backgroundReady: true,
+        backgroundProgress: 1,
+        cloakPercent,
+        clones,
+        frameMs: performance.now() - started,
+        maskMs,
+        modelMs,
+      },
+    };
+  }
+
+  /** part05 draw order: oldest clone first, the live player on top. */
+  private composite(
+    frame: Uint8ClampedArray,
+    cloak: Uint8ClampedArray,
+    alpha: Float32Array,
+    prob: Float32Array,
+    fading: boolean,
+    now: number,
+  ): Uint8ClampedArray {
+    const base = this.mode === 'CLOAK + CLONES' ? cloak : frame;
+    const out = new Float32Array(base.length);
+    for (let i = 0; i < base.length; i += 1) out[i] = base[i] ?? 0;
+
+    for (const clone of this.clones) {
+      const weight = fading ? fadeWeight((now - clone.time) / 1000) : 1;
+      const source = clone.frame;
+      for (let p = 0, i = 0; p < prob.length; p += 1, i += 4) {
+        const a = (clone.alpha[p] ?? 0) * weight;
+        if (a <= 0.002) continue;
+        out[i] = (source[i] ?? 0) * a + (out[i] ?? 0) * (1 - a);
+        out[i + 1] = (source[i + 1] ?? 0) * a + (out[i + 1] ?? 0) * (1 - a);
+        out[i + 2] = (source[i + 2] ?? 0) * a + (out[i + 2] ?? 0) * (1 - a);
+      }
+    }
+
+    // the live player on top, with the cloak taken out of the weight in CLOAK + CLONES
+    for (let p = 0, i = 0; p < prob.length; p += 1, i += 4) {
+      const a = (prob[p] ?? 0) * (this.mode === 'CLOAK + CLONES' ? 1 - (alpha[p] ?? 0) : 1);
+      if (a <= 0.002) continue;
+      out[i] = (frame[i] ?? 0) * a + (out[i] ?? 0) * (1 - a);
+      out[i + 1] = (frame[i + 1] ?? 0) * a + (out[i + 1] ?? 0) * (1 - a);
+      out[i + 2] = (frame[i + 2] ?? 0) * a + (out[i + 2] ?? 0) * (1 - a);
+    }
+
+    const result = new Uint8ClampedArray(out.length);
+    for (let i = 0; i < out.length; i += 1) result[i] = out[i] ?? 0;
+    for (let i = 3; i < result.length; i += 4) result[i] = 255;
+    return result;
+  }
+}
+
+function averageFrames(frames: Uint8ClampedArray[], length: number): Uint8ClampedArray {
+  const out = new Float32Array(length);
+  for (const frame of frames) {
+    for (let i = 0; i < length; i += 1) out[i] = (out[i] ?? 0) + (frame[i] ?? 0);
+  }
+  const result = new Uint8ClampedArray(length);
+  for (let i = 0; i < length; i += 1) result[i] = (out[i] ?? 0) / frames.length;
+  return result;
+}
