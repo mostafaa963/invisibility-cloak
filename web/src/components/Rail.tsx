@@ -51,7 +51,7 @@ export function Rail(props: RailProps) {
   const sourceKind = props.source?.kind ?? null;
   const backgroundNote = props.backgroundReady
     ? `الخلفية محفوظة · ${props.frameLabel} · ${props.backgroundFrames} frame`
-    : 'صوّر الغرفة فاضية مرة واحدة — دي الصورة اللي هتاخد مكان الجسم.';
+    : 'اختار لحظة الغرفة فاضية مرة واحدة — دي الصورة اللي هتاخد مكان الجسم.';
 
   return (
     <aside className="panel" aria-label="Controls">
